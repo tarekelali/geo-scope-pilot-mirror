@@ -174,17 +174,25 @@ Deno.serve(async (req) => {
       }
     }
 
-    const APP = WEB_ORIGIN || "https://preview--geo-scope-pilot.lovable.app";
+    // Parse WEB_ORIGIN as comma-separated allowlist and select single URL
+    const allowedOrigins = (WEB_ORIGIN || "").split(",").map(s => s.trim()).filter(Boolean);
+    const defaultOrigin = allowedOrigins[0] || "https://preview--geo-scope-pilot.lovable.app";
     
     // Determine redirect target
-    let redirectUrl = APP; // Default to main app
+    let redirectUrl = defaultOrigin; // Default to first allowed origin
     
     if (returnTo) {
-      // Validate and normalize the returnTo URL
+      // Validate returnTo against allowed origins
       try {
-        const returnURL = new URL(returnTo, APP);
-        // Only allow same-origin redirects for security
-        if (returnURL.origin === new URL(APP).origin) {
+        const returnURL = new URL(returnTo);
+        // Check if returnTo origin is in our allowlist
+        if (allowedOrigins.some(allowed => {
+          try {
+            return new URL(allowed).origin === returnURL.origin;
+          } catch {
+            return false;
+          }
+        })) {
           redirectUrl = returnURL.toString();
         }
       } catch {
