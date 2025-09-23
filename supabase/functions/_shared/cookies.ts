@@ -13,9 +13,16 @@ export async function readSessionCookie(req: Request) {
   const cookie = req.headers.get("cookie") ?? "";
   const m = cookie.match(/(?:^|;)\s*mcp_sess=([^;]+)/);
   if (!m) return null;
-  const [sid, sig] = decodeURIComponent(m[1]).split(".");
-  const expected = await sign(sid);
-  return expected === sig ? sid : null;
+  
+  try {
+    const [sid, sig] = decodeURIComponent(m[1]).split(".");
+    if (!sid || !sig) return null;
+    const expected = await sign(sid);
+    return expected === sig ? sid : null;
+  } catch (error) {
+    console.error("Failed to decode session cookie:", error.message, "cookie:", m[1]);
+    return null;
+  }
 }
 
 export function ensureSession(headers: Headers, maybeId: string | null) {
