@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
   const requestOrigin = req.headers.get("origin") || "";
   const corsHeaders = dataCors(requestOrigin);
   
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "GET") {
     await trackMetrics("api-acc-projects", "method_not_allowed");
     return j({ error: "method_not_allowed" }, 405, {}, corsHeaders);
