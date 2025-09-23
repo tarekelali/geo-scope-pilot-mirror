@@ -130,18 +130,34 @@ Deno.serve(async (req) => {
 
     // Store encrypted refresh token in database
     if (t.refresh_token) {
-      const supabase = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-      );
-      
-      const refreshTokenEnc = await encrypt(t.refresh_token);
-      await supabase.from("editor_tokens").upsert({
-        session_id: sessionId,
-        refresh_token_enc: refreshTokenEnc,
-        scope: "data:read account:read viewables:read offline_access",
-        updated_at: new Date().toISOString()
-      });
+      try {
+        const supabase = createClient(
+          Deno.env.get("SUPABASE_URL")!,
+          Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+        );
+        
+        console.log("Encrypting refresh token for session:", sessionId);
+        const refreshTokenEnc = await encrypt(t.refresh_token);
+        console.log("Successfully encrypted refresh token, length:", refreshTokenEnc.length);
+        
+        const { error: dbError } = await supabase.from("editor_tokens").upsert({
+          session_id: sessionId,
+          refresh_token_enc: refreshTokenEnc,
+          scope: "data:read account:read viewables:read offline_access",
+          updated_at: new Date().toISOString()
+        });
+        
+        if (dbError) {
+          console.error("Database error storing tokens:", dbError);
+          throw new Error(`Database error: ${dbError.message}`);
+        }
+        
+        console.log("Successfully stored encrypted refresh token");
+      } catch (error) {
+        console.error("Failed to store refresh token:", error.message);
+        // Don't fail the entire callback for token storage issues
+        // The access token cookie will still work for the current session
+      }
     }
 
     const setCookies = [
@@ -186,10 +202,11 @@ Deno.serve(async (req) => {
     });
 
   } catch (error) {
+    console.error("OAuth callback error:", error.message, error.stack);
     return new Response(JSON.stringify({ 
       ok: false, 
       code: "callback_error", 
-      details: error.message 
+      details: `OAuth callback failed: ${error.message}` 
     }), {
       status: 500,
       headers: { "content-type": "application/json", ...corsHeaders }
