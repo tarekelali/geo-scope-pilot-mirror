@@ -13,14 +13,25 @@ Deno.serve(async (req) => {
   }
 
   const url = new URL(req.url);
-  const returnTo = url.searchParams.get("return");
+  const requested = url.searchParams.get("return") || origin;
+
+  // Validate return URL against allowlist and select single origin
+  const allowlist = (Deno.env.get("WEB_ORIGIN") || "").split(",").map(s => s.trim()).filter(Boolean);
+  let returnTo = allowlist[0] || "https://preview--geo-scope-pilot.lovable.app"; // default fallback
   
-  // Handle session management
-  const headers = new Headers();
-  const sessionId = readSessionCookie(req) || ensureSession(headers, null);
-  await setSessionCookie(headers, sessionId);
-  
-  const state = crypto.randomUUID();
+  try {
+    const r = new URL(requested);
+    if (allowlist.includes(r.origin)) {
+      returnTo = r.origin;
+    }
+  } catch {
+    // Invalid URL, use default
+  }
+
+  // Encode return URL in OAuth state (base64url)
+  const state = btoa(JSON.stringify({ r: returnTo, n: crypto.randomUUID() }))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    
   const authUrl = new URL("https://developer.api.autodesk.com/authentication/v2/authorize");
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("client_id", APS_CLIENT_ID!);
@@ -28,10 +39,14 @@ Deno.serve(async (req) => {
   authUrl.searchParams.set("scope", APS_SCOPES_3L);
   authUrl.searchParams.set("state", state);
 
+  // Handle session management
+  const headers = new Headers();
+  const sessionId = readSessionCookie(req) || ensureSession(headers, null);
+  await setSessionCookie(headers, sessionId);
+
   const setCookies = [
     `aps_state=${state}; Secure; HttpOnly; SameSite=None; Path=/; Max-Age=600`,
-    returnTo ? `aps_return=${encodeURIComponent(returnTo)}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=None` : "",
-  ].filter(Boolean);
+  ];
   
   // Add session cookie
   for (const [key, value] of headers.entries()) {

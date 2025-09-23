@@ -1,34 +1,16 @@
-export const cors = (requestOrigin: string, allowedOrigins?: string) => {
-  const allowed = (allowedOrigins || Deno.env.get("WEB_ORIGIN") || "*").trim();
+export const cors = (requestOrigin: string, allowedCsv?: string) => {
+  const allowlist = (allowedCsv || Deno.env.get("WEB_ORIGIN") || "")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean);
 
-  // helper to test wildcard tokens like "*.lovable.app"
-  const matches = (origin: string, token: string) => {
-    if (token === "*") return true;
-    if (token === origin) return true;
-    if (token.startsWith("*.")) {
-      const suffix = token.slice(1); // ".lovable.app"
-      return origin.endsWith(suffix);
-    }
-    return false;
-  };
-
-  // If "*" → echo the request origin (needed when credentials: 'include')
-  if (allowed === "*") {
-    return {
-      "access-control-allow-origin": requestOrigin || "*",
-      "access-control-allow-headers": "authorization, x-client-info, apikey, content-type, x-aps-at, x-aps-rt",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-credentials": "true",
-      "vary": "Origin",
-    };
-  }
-
-  const tokens = allowed.split(",").map(s => s.trim()).filter(Boolean);
-  const ok = requestOrigin && tokens.some(t => matches(requestOrigin, t));
-  const effective = ok ? requestOrigin : (tokens.find(t => t !== "*") || "");
+  // If the request origin is in allowlist, echo it. Otherwise use the first allowed.
+  const originHeader = allowlist.includes(requestOrigin)
+    ? requestOrigin
+    : (allowlist[0] || "");
 
   return {
-    "access-control-allow-origin": effective,
+    "access-control-allow-origin": originHeader,
     "access-control-allow-headers": "authorization, x-client-info, apikey, content-type, x-aps-at, x-aps-rt",
     "access-control-allow-methods": "GET, POST, OPTIONS",
     "access-control-allow-credentials": "true",

@@ -41,29 +41,13 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Validate state cookie - simple string comparison (no base64 decoding needed)
-  try {
-    if (state !== stateCookie) {
-      console.error("State mismatch - state:", state?.length || 0, "cookie:", stateCookie?.length || 0);
-      return new Response(JSON.stringify({ 
-        ok: false, 
-        code: "state_mismatch",
-        details: "OAuth state validation failed" 
-      }), {
-        status: 400,
-        headers: { 
-          "content-type": "application/json", 
-          ...corsHeaders,
-          "Set-Cookie": `aps_state=; Secure; HttpOnly; SameSite=None; Path=/; Max-Age=0`
-        }
-      });
-    }
-  } catch (error) {
-    console.error("State validation error:", error.message);
+  // Validate state parameter against cookie
+  if (state !== stateCookie) {
+    console.error("State mismatch - state:", state?.length || 0, "cookie:", stateCookie?.length || 0);
     return new Response(JSON.stringify({ 
       ok: false, 
-      code: "invalid_state_encoding",
-      details: "Failed to validate state parameter" 
+      code: "state_mismatch",
+      details: "OAuth state validation failed" 
     }), {
       status: 400,
       headers: { 
@@ -101,17 +85,17 @@ Deno.serve(async (req) => {
     }
     const t = await tokenRes.json();
 
-    const returnToCookie = getCookie(cookies, "aps_return");
-    let returnTo = null;
+    // Decode return URL from OAuth state
+    let returnTo = (Deno.env.get("WEB_ORIGIN") || "").split(",")[0]?.trim() || "https://preview--geo-scope-pilot.lovable.app";
     
-    // Safely decode return URL cookie
-    if (returnToCookie) {
-      try {
-        returnTo = decodeURIComponent(returnToCookie);
-      } catch (error) {
-        console.error("Failed to decode return URL cookie:", error.message, "cookie:", returnToCookie);
-        // Continue without returnTo - will use default redirect
+    try {
+      const stateJson = atob(state.replace(/-/g, "+").replace(/_/g, "/"));
+      const parsed = JSON.parse(stateJson);
+      if (parsed?.r) {
+        returnTo = parsed.r;
       }
+    } catch {
+      // Ignore state parsing errors, use default
     }
 
     // Handle session management with error handling
@@ -162,9 +146,8 @@ Deno.serve(async (req) => {
 
     const setCookies = [
       `aps_at=${t.access_token}; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=${Math.max(60, (t.expires_in ?? 3600) - 60)}`,
-      `aps_return=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=None`,
       `aps_state=; Secure; HttpOnly; SameSite=None; Path=/; Max-Age=0`,
-    ].filter(Boolean);
+    ];
     
     // Add session cookie to existing cookies
     const allCookies = [...setCookies];
@@ -174,36 +157,10 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Parse WEB_ORIGIN as comma-separated allowlist and select single URL
-    const allowedOrigins = (WEB_ORIGIN || "").split(",").map(s => s.trim()).filter(Boolean);
-    const defaultOrigin = allowedOrigins[0] || "https://preview--geo-scope-pilot.lovable.app";
-    
-    // Determine redirect target
-    let redirectUrl = defaultOrigin; // Default to first allowed origin
-    
-    if (returnTo) {
-      // Validate returnTo against allowed origins
-      try {
-        const returnURL = new URL(returnTo);
-        // Check if returnTo origin is in our allowlist
-        if (allowedOrigins.some(allowed => {
-          try {
-            return new URL(allowed).origin === returnURL.origin;
-          } catch {
-            return false;
-          }
-        })) {
-          redirectUrl = returnURL.toString();
-        }
-      } catch {
-        // Invalid URL, use default
-      }
-    }
-
     return new Response(null, {
       status: 302,
       headers: {
-        "Location": redirectUrl,
+        "Location": returnTo,
         "Set-Cookie": allCookies.join(", "),
         ...corsHeaders
       }

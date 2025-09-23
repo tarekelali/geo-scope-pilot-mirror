@@ -40,8 +40,8 @@ export function APSStatusWidget({ onDataRefreshed }: APSStatusWidgetProps) {
     // Clear any stale auth state before starting new auth flow
     document.cookie = "aps_at=; Path=/; Max-Age=0";
     document.cookie = "aps_rt=; Path=/; Max-Age=0";
-    const currentUrl = window.location.href;
-    const connectUrl = `${BASE}/auth-aps-start?return=${encodeURIComponent(currentUrl)}`;
+    const returnUrl = window.location.origin; // Send only the origin for simplicity
+    const connectUrl = `${BASE}/auth-aps-start?return=${encodeURIComponent(returnUrl)}`;
     window.location.href = connectUrl;
   };
 
