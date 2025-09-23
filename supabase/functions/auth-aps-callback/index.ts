@@ -9,20 +9,7 @@ function getCookie(header: string| null, name: string) {
   return (`; ${header ?? ""}`).split(`; ${name}=`).pop()?.split(";")[0];
 }
 
-// Helper to safely decode base64url (handles PKCE-style encoding)
-function decodeBase64Url(str: string): string {
-  try {
-    // Convert base64url to base64: replace - with +, _ with /
-    let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
-    // Add padding if needed
-    while (base64.length % 4) {
-      base64 += '=';
-    }
-    return atob(base64);
-  } catch (error) {
-    throw new Error(`Failed to decode base64url: ${error.message}`);
-  }
-}
+// Helper function removed - not needed for simple state comparison
 
 function html(body: string, corsHeaders: Record<string, string>, extraHeaders: HeadersInit = {}) {
   return new Response(body, { headers: { "content-type": "text/html", ...corsHeaders, ...extraHeaders } });
@@ -115,11 +102,30 @@ Deno.serve(async (req) => {
     const t = await tokenRes.json();
 
     const returnToCookie = getCookie(cookies, "aps_return");
-    const returnTo = returnToCookie ? decodeURIComponent(returnToCookie) : null;
+    let returnTo = null;
+    
+    // Safely decode return URL cookie
+    if (returnToCookie) {
+      try {
+        returnTo = decodeURIComponent(returnToCookie);
+      } catch (error) {
+        console.error("Failed to decode return URL cookie:", error.message, "cookie:", returnToCookie);
+        // Continue without returnTo - will use default redirect
+      }
+    }
 
-    // Handle session management
+    // Handle session management with error handling
     const headers = new Headers();
-    const sessionId = readSessionCookie(req) || ensureSession(headers, null);
+    let sessionId = null;
+    
+    try {
+      sessionId = readSessionCookie(req);
+    } catch (error) {
+      console.error("Failed to read session cookie:", error.message);
+      // Continue without existing session
+    }
+    
+    sessionId = sessionId || ensureSession(headers, null);
     await setSessionCookie(headers, sessionId);
 
     // Store encrypted refresh token in database
