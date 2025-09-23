@@ -54,9 +54,10 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Validate state cookie - handle potential base64url encoding issues
+  // Validate state cookie - simple string comparison (no base64 decoding needed)
   try {
     if (state !== stateCookie) {
+      console.error("State mismatch - state:", state?.length || 0, "cookie:", stateCookie?.length || 0);
       return new Response(JSON.stringify({ 
         ok: false, 
         code: "state_mismatch",
@@ -71,7 +72,7 @@ Deno.serve(async (req) => {
       });
     }
   } catch (error) {
-    console.error("State validation error (length only):", stateCookie?.length || 0);
+    console.error("State validation error:", error.message);
     return new Response(JSON.stringify({ 
       ok: false, 
       code: "invalid_state_encoding",
